@@ -24,6 +24,11 @@ dotnet build -c Release
 
 ## Credits
 
-App icon: Hopstarter (Mac Folders icon set).
+App icon: Hopstarter (Mac Folders icon set), not covered by the MIT license.
 
 Contact: Rene@EasyFactuur.com
+
+## License
+
+MIT, see [LICENSE](LICENSE).
+
