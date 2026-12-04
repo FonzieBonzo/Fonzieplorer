@@ -1,0 +1,114 @@
+<UserControl x:Class="Fonzieplorer.PreviewPane"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Background="{DynamicResource BgBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Image x:Name="Img" Stretch="Uniform" Margin="12" Visibility="Collapsed"
+               RenderOptions.BitmapScalingMode="HighQuality"/>
+
+        <TextBox x:Name="Txt" Visibility="Collapsed" IsReadOnly="True" BorderThickness="0" Background="{DynamicResource BgBrush}"
+                 Foreground="{DynamicResource TextBrush}" FontFamily="Consolas" FontSize="12" Padding="10,8"
+                 TextWrapping="NoWrap" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"/>
+
+        <Grid x:Name="Stage" Background="Transparent" ClipToBounds="True" Visibility="Collapsed"
+              MouseLeftButtonDown="Stage_MouseDown" MouseLeftButtonUp="Stage_MouseUp"
+              MouseMove="Stage_MouseMove" MouseWheel="Stage_MouseWheel">
+            <Viewport3D x:Name="View" IsHitTestVisible="False">
+                <Viewport3D.Camera>
+                    <PerspectiveCamera x:Name="Cam" Position="0,0,2.6" LookDirection="0,0,-1" UpDirection="0,1,0" FieldOfView="40"/>
+                </Viewport3D.Camera>
+                <ModelVisual3D>
+                    <ModelVisual3D.Content>
+                        <Model3DGroup x:Name="Scene">
+                            <AmbientLight Color="#707070"/>
+                            <DirectionalLight Color="#B8B8B8" Direction="-0.5,-0.7,-1"/>
+                            <DirectionalLight Color="#585858" Direction="1,0.4,-0.3"/>
+                        </Model3DGroup>
+                    </ModelVisual3D.Content>
+                </ModelVisual3D>
+            </Viewport3D>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6,6,44,6">
+                <Button Content="Iso" Style="{StaticResource CrumbButton}" Click="ViewIso_Click" ToolTip="Isometric view"/>
+                <Button Content="Top" Style="{StaticResource CrumbButton}" Click="ViewTop_Click" ToolTip="View from above"/>
+                <Button Content="Front" Style="{StaticResource CrumbButton}" Click="ViewFront_Click" ToolTip="View from the front"/>
+                <Button Content="Right" Style="{StaticResource CrumbButton}" Click="ViewRight_Click" ToolTip="View from the right"/>
+                <Rectangle Width="1" Margin="4,6" Fill="{DynamicResource LineBrush}"/>
+                <ToggleButton x:Name="CheckBtn" Content="Check" Style="{StaticResource ToolToggle}" Height="26" Padding="7,0" Click="Check_Click" Visibility="Collapsed"
+                              ToolTip="Check the model for printing problems and repair it"/>
+                <ToggleButton x:Name="ReduceBtn" Content="Reduce…" Style="{StaticResource ToolToggle}" Height="26" Padding="7,0" Click="Reduce_Click" Visibility="Collapsed"
+                              ToolTip="Reduce the number of triangles (the original file is not changed)"/>
+                <ToggleButton x:Name="GridBtn" Content="Box" Style="{StaticResource ToolToggle}" Height="26" Padding="7,0" Click="Box_Click" ToolTip="Show the bounding box with its size in mm"/>
+            </StackPanel>
+            <Border x:Name="ReducePanel" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Margin="10,0,10,30" Padding="14,10"
+                    CornerRadius="8" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource PopupBorderBrush}" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock Text="Reduce triangles" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock x:Name="ReduceTargetText" Foreground="{DynamicResource TextBrush}" Width="190" VerticalAlignment="Center"/>
+                        <Slider x:Name="ReduceTarget" Grid.Column="1" Minimum="5" Maximum="100" Value="50" TickFrequency="1" IsSnapToTickEnabled="True"
+                                ValueChanged="ReduceSlider_Changed" VerticalAlignment="Center"/>
+                    </Grid>
+                    <Grid Margin="0,4,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock x:Name="ReduceTolText" Foreground="{DynamicResource TextBrush}" Width="190" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        <Slider x:Name="ReduceTol" Grid.Column="1" Minimum="0" Maximum="7" Value="3" TickFrequency="1" IsSnapToTickEnabled="True"
+                                ValueChanged="ReduceSlider_Changed" VerticalAlignment="Center"/>
+                    </Grid>
+                    <TextBlock x:Name="ReduceResult" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource SubTextBrush}"/>
+                    <TextBlock x:Name="ReduceNote" Margin="0,4,0,0" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource SubTextBrush}"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+                        <Button x:Name="ReduceSave" Content="Save reduced copy" Style="{StaticResource DialogButton}" Padding="12,0" Margin="0,0,8,0" Click="ReduceSave_Click" IsEnabled="False"/>
+                        <Button Content="Close" Style="{StaticResource DialogButton}" Click="ReduceClose_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <Border x:Name="CheckPanel" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Margin="10,0,10,30" Padding="14,10"
+                    CornerRadius="8" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource PopupBorderBrush}" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock x:Name="CheckTitle" Text="Model check" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                    <TextBlock x:Name="CheckText" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                    <TextBlock x:Name="CheckNote" Margin="0,6,0,0" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource SubTextBrush}"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+                        <Button x:Name="CheckRepair" Content="Repair" Style="{StaticResource DialogButton}" Padding="12,0" Margin="0,0,8,0" Click="CheckRepair_Click" IsEnabled="False"/>
+                        <Button x:Name="CheckSave" Content="Save repaired copy" Style="{StaticResource DialogButton}" Padding="12,0" Margin="0,0,8,0" Click="CheckSave_Click" IsEnabled="False"/>
+                        <Button Content="Close" Style="{StaticResource DialogButton}" Click="CheckClose_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <TextBlock Text="Drag to rotate · wheel to zoom · double-click to reset" FontSize="11"
+                       Foreground="{DynamicResource SubTextBrush}" Margin="10,0,10,8"
+                       HorizontalAlignment="Left" VerticalAlignment="Bottom" IsHitTestVisible="False"/>
+        </Grid>
+
+        <Canvas x:Name="GcodeCanvas" Visibility="Collapsed" ClipToBounds="True" Background="Transparent" Margin="8"
+                SizeChanged="GcodeCanvas_SizeChanged"/>
+        <Slider x:Name="LayerSlider" Visibility="Collapsed" VerticalAlignment="Bottom" Margin="16,0,16,6" Height="22"
+                ValueChanged="LayerSlider_ValueChanged" ToolTip="Layer"/>
+
+        <TextBlock x:Name="Message" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource SubTextBrush}"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20"/>
+
+        <Button x:Name="FullBtn" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,6,0" Width="32" Height="28"
+                Style="{StaticResource IconButton}" Tag="&#xE740;" Click="Full_Click" ToolTip="Fill the whole window"/>
+
+        <Border Grid.Row="1" Background="{DynamicResource ChromeBrush}" Padding="12,4" x:Name="InfoBar" Visibility="Collapsed">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="Info" Foreground="{DynamicResource SubTextBrush}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <StackPanel x:Name="PdfNav" Grid.Column="1" Orientation="Horizontal" Visibility="Collapsed">
+                    <Button Content="&#xE76B;" FontFamily="{StaticResource IconFont}" Style="{StaticResource CrumbButton}" Click="PdfPrev_Click" Padding="0" Width="28"/>
+                    <TextBlock x:Name="PdfPageText" VerticalAlignment="Center" Margin="4,0" Foreground="{DynamicResource SubTextBrush}"/>
+                    <Button Content="&#xE76C;" FontFamily="{StaticResource IconFont}" Style="{StaticResource CrumbButton}" Click="PdfNext_Click" Padding="0" Width="28"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>
