@@ -175,6 +175,7 @@ public partial class ExplorerView
         if (ImgExt.Contains(ext)) { if (!network || size <= 100 * MB) rows.AddRange(ImageInfo(path)); } // only the header is read
         else if (ext.Equals(".stl", StringComparison.OrdinalIgnoreCase) && size <= (network ? 40 : 400) * MB) rows.AddRange(StlInfo(path, size, ct));
         else if (ext.Equals(".obj", StringComparison.OrdinalIgnoreCase) && size <= (network ? 25 : 200) * MB) rows.AddRange(ObjInfo(path, ct));
+        else if (CadFiles.Is(ext) && size <= CadFiles.Limit(network)) rows.AddRange(CadInfo(path, ext, ct));
         else if (ext.Equals(".pdf", StringComparison.OrdinalIgnoreCase) && size <= (network ? 30 : 150) * MB) rows.AddRange(await PdfInfo(path));
         else if (ext is ".exe" or ".dll" or ".sys" or ".ocx" or ".msi") { if (!network || size <= 30 * MB) rows.AddRange(VersionInfo(path)); }
         else if (TxtExt.Contains(ext) && size <= (network ? 2 : 8) * MB) rows.AddRange(TextInfo(path, ct));
@@ -183,6 +184,15 @@ public partial class ExplorerView
 
     private static string Dims(double x, double y, double z) =>
         string.Create(CultureInfo.CurrentCulture, $"{x:0.##} × {y:0.##} × {z:0.##} mm");
+
+    private static IEnumerable<(string, string)> CadInfo(string path, string ext, CancellationToken ct)
+    {
+        var d = CadFiles.Load(path, ct);
+        if (d == null) yield break;
+        yield return (CadFiles.IsDxf(ext) ? "Entities" : "Edges", d.Count.ToString("N0", CultureInfo.CurrentCulture));
+        string F(double v) => v.ToString("0.##", CultureInfo.CurrentCulture);
+        yield return ("Extent", (d.Is3D ? $"{F(d.SizeX)} × {F(d.SizeY)} × {F(d.SizeZ)}" : $"{F(d.SizeX)} × {F(d.SizeY)}") + " (units of the file)");
+    }
 
     private static IEnumerable<(string, string)> ImageInfo(string path)
     {

@@ -724,7 +724,7 @@ public partial class ExplorerView : UserControl
     private async Task LoadOwnIconsAsync(List<FileItem> list, int id)
     {
         // SVG files: a small picture of the drawing (drawn in the background, a few at a time; not on network drives)
-        var svgs = list.Where(f => ModelThumbnails.IsSvg(Path.GetExtension(f.Name)) && !ShellInfo.IsNetwork(f.FullPath)).ToList();
+        var svgs = list.Where(f => (ModelThumbnails.IsSvg(Path.GetExtension(f.Name)) || CadFiles.Is(Path.GetExtension(f.Name))) && !ShellInfo.IsNetwork(f.FullPath)).ToList();
         list = list.Where(f => !svgs.Contains(f)).ToList();
         if (svgs.Count > 0)
             _ = Task.Run(async () =>

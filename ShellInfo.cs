@@ -29,7 +29,7 @@ internal static class ShellInfo
         catch { return false; }
     }
 
-    public static bool NeedsOwnIcon(string name) => UniqueIconExt.Contains(Path.GetExtension(name)) || Path.GetExtension(name).Equals(".svg", StringComparison.OrdinalIgnoreCase);
+    public static bool NeedsOwnIcon(string name) => UniqueIconExt.Contains(Path.GetExtension(name)) || Path.GetExtension(name).Equals(".svg", StringComparison.OrdinalIgnoreCase) || CadFiles.Is(Path.GetExtension(name));
 
     public static Entry Folder() => Cached("<dir>", () => Query("folder", true, true));
 

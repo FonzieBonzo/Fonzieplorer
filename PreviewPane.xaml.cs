@@ -148,6 +148,18 @@ public partial class PreviewPane : UserControl
                 Img.Source = svg.Image;
                 SetInfo($"{name}   SVG   {svg.Width:0.##} × {svg.Height:0.##}   {FileItem.FormatKb(new FileInfo(path).Length)}");
             }
+            else if (CadFiles.Is(ext) && new FileInfo(path).Length <= CadFiles.Limit(ShellInfo.IsNetwork(path)) * 2
+                     && await Task.Run(() => CadFiles.Preview(path, 1400)) is { } cad)
+            {
+                if (id != _id) return;
+                ShowOnly(Img);
+                Img.Source = cad.Image;
+                var dr = cad.Drawing;
+                string kind = CadFiles.IsDxf(ext) ? "DXF" : "STEP";
+                string what = CadFiles.IsDxf(ext) ? $"{dr.Count:N0} entities" : $"{dr.Count:N0} edges";
+                string size = dr.Is3D ? $"{dr.SizeX:0.##} × {dr.SizeY:0.##} × {dr.SizeZ:0.##}" : $"{dr.SizeX:0.##} × {dr.SizeY:0.##}";
+                SetInfo($"{name}   {kind}   {what}   {size}   {FileItem.FormatKb(new FileInfo(path).Length)}");
+            }
             else if (TextExt.Contains(ext) || (ext == "" && name.StartsWith('.')))
             {
                 var (text, truncated, size) = await Task.Run(() => LoadText(path));

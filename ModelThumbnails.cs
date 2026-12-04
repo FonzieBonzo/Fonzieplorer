@@ -27,7 +27,7 @@ internal static class ModelThumbnails
     public static bool IsSvg(string ext) => ext.Equals(".svg", StringComparison.OrdinalIgnoreCase);
 
     public static bool CanHandle(string ext) =>
-        ext.Equals(".stl", StringComparison.OrdinalIgnoreCase) || ext.Equals(".obj", StringComparison.OrdinalIgnoreCase) || IsGcode(ext) || IsSvg(ext);
+        ext.Equals(".stl", StringComparison.OrdinalIgnoreCase) || ext.Equals(".obj", StringComparison.OrdinalIgnoreCase) || IsGcode(ext) || IsSvg(ext) || CadFiles.Is(ext);
 
     /// <summary>The picture for a model file, from the cache or newly drawn; null when it isn't a model, is too big for a quick
     /// thumbnail (much lower limit on a network drive, where the file has to come over the network first) or can't be read.</summary>
@@ -58,13 +58,18 @@ internal static class ModelThumbnails
             bool network = ShellInfo.IsNetwork(path);
             bool stl = ext.Equals(".stl", StringComparison.OrdinalIgnoreCase);
             bool gcode = IsGcode(ext), svg = IsSvg(ext);
-            long limit = svg ? (network ? 2 : 8) * MB : gcode ? (network ? 15 : 60) * MB : stl ? (network ? 40 : 400) * MB : (network ? 25 : 200) * MB;
+            bool cad = CadFiles.Is(ext);
+            long limit = cad ? CadFiles.Limit(network) : svg ? (network ? 2 : 8) * MB : gcode ? (network ? 15 : 60) * MB : stl ? (network ? 40 : 400) * MB : (network ? 25 : 200) * MB;
             if (fi.Length > limit) return null;
 
             BitmapSource? bs;
             if (svg)
             {
                 bs = SvgRender.Thumbnail(path, px);
+            }
+            else if (cad)
+            {
+                bs = CadFiles.Thumbnail(path, px);
             }
             else
             {
