@@ -71,16 +71,16 @@ public partial class PreviewPane : UserControl
         Txt.Visibility = Visibility.Collapsed;
         Txt.Clear();
         Stage.Visibility = Visibility.Collapsed;
+        CadStage.Visibility = Visibility.Collapsed;
+        Cad.Clear();
         InfoBar.Visibility = Visibility.Collapsed;
         PdfNav.Visibility = Visibility.Collapsed;
         Message.Text = message;
         Message.Visibility = Visibility.Visible;
         if (_model != null) { Scene.Children.Remove(_model); _model = null; }
         ClearExtras();
-        GcodeCanvas.Visibility = Visibility.Collapsed;
-        GcodeCanvas.Children.Clear();
+
         LayerSlider.Visibility = Visibility.Collapsed;
-        _layers = null;
     }
 
     public async Task ShowAsync(string path)
@@ -135,10 +135,10 @@ public partial class PreviewPane : UserControl
                      || ext.Equals(".tap", StringComparison.OrdinalIgnoreCase))
             {
                 ShowMessage("Reading G-code…");
-                var res = await Task.Run(() => ParseGcode(path));
+                var (res, drawing) = await Task.Run(() => { var r = ParseGcode(path); return (r, r == null ? null : GcodeToDrawing(r)); });
                 if (id != _id) return;
-                if (res == null) { await ShowTextFallback(path, name, id); return; }
-                ShowGcode(res, name);
+                if (res == null || drawing == null) { await ShowTextFallback(path, name, id); return; }
+                ShowGcode(res, drawing, name);
             }
             else if (ext.Equals(".svg", StringComparison.OrdinalIgnoreCase) && new FileInfo(path).Length <= 8 * 1024 * 1024
                      && await Task.Run(() => SvgRender.Preview(path, 1400)) is { } svg)
@@ -149,12 +149,14 @@ public partial class PreviewPane : UserControl
                 SetInfo($"{name}   SVG   {svg.Width:0.##} × {svg.Height:0.##}   {FileItem.FormatKb(new FileInfo(path).Length)}");
             }
             else if (CadFiles.Is(ext) && new FileInfo(path).Length <= CadFiles.Limit(ShellInfo.IsNetwork(path)) * 2
-                     && await Task.Run(() => CadFiles.Preview(path, 1400)) is { } cad)
+                     && await Task.Run(() => CadFiles.Load(path)) is { } dr)
             {
                 if (id != _id) return;
-                ShowOnly(Img);
-                Img.Source = cad.Image;
-                var dr = cad.Drawing;
+                CadStage.Margin = new Thickness(12);
+                Cad.Show(dr);
+                CadViews.Visibility = dr.Is3D ? Visibility.Visible : Visibility.Collapsed;
+                CadHint.Text = dr.Is3D ? "Drag to rotate · wheel to zoom · double-click to reset" : "Drag to move · wheel to zoom · double-click to reset";
+                ShowOnly(CadStage);
                 string kind = CadFiles.IsDxf(ext) ? "DXF" : "STEP";
                 string what = CadFiles.IsDxf(ext) ? $"{dr.Count:N0} entities" : $"{dr.Count:N0} edges";
                 string size = dr.Is3D ? $"{dr.SizeX:0.##} × {dr.SizeY:0.##} × {dr.SizeZ:0.##}" : $"{dr.SizeX:0.##} × {dr.SizeY:0.##}";
@@ -186,7 +188,8 @@ public partial class PreviewPane : UserControl
         Img.Visibility = Visibility.Collapsed;
         Txt.Visibility = Visibility.Collapsed;
         Stage.Visibility = Visibility.Collapsed;
-        GcodeCanvas.Visibility = Visibility.Collapsed;
+        CadStage.Visibility = Visibility.Collapsed;
+
         LayerSlider.Visibility = Visibility.Collapsed;
         InfoBar.Visibility = Visibility.Collapsed;
         Message.Text = text;
@@ -198,9 +201,8 @@ public partial class PreviewPane : UserControl
         Img.Visibility = el == Img ? Visibility.Visible : Visibility.Collapsed;
         Txt.Visibility = el == Txt ? Visibility.Visible : Visibility.Collapsed;
         Stage.Visibility = el == Stage ? Visibility.Visible : Visibility.Collapsed;
-        bool g = el == GcodeCanvas;
-        GcodeCanvas.Visibility = g ? Visibility.Visible : Visibility.Collapsed;
-        LayerSlider.Visibility = g ? Visibility.Visible : Visibility.Collapsed;
+        CadStage.Visibility = el == CadStage ? Visibility.Visible : Visibility.Collapsed;
+        LayerSlider.Visibility = Visibility.Collapsed;   // ShowGcode shows it again
         Message.Visibility = Visibility.Collapsed;
     }
 
@@ -274,8 +276,6 @@ public partial class PreviewPane : UserControl
         public string? Slicer;
     }
 
-    private List<List<(float X1, float Y1, float X2, float Y2)>>? _layers;
-    private GcodeResult? _gc;
 
     /// <summary>Reads G0/G1 moves (extruding moves, or cutting moves for CNC) and groups them per Z layer.</summary>
     internal static GcodeResult? ParseGcode(string path)
@@ -351,56 +351,57 @@ public partial class PreviewPane : UserControl
     private static bool TryD(string p, out double v) =>
         double.TryParse(p.AsSpan(1), NumberStyles.Float, CultureInfo.InvariantCulture, out v);
 
-    private void ShowGcode(GcodeResult r, string name)
+    /// <summary>The moves of every layer as polylines (connected moves joined), Z = the height of the layer.</summary>
+    private static CadDrawing GcodeToDrawing(GcodeResult r)
     {
-        _gc = r;
-        _layers = r.Layers;
-        ShowOnly(GcodeCanvas);
+        var d = new CadDrawing();
+        var buf = new List<double>();
+        for (int layer = 0; layer < r.Layers.Count && !d.Full; layer++)
+        {
+            double z = layer < r.Heights.Count ? r.Heights[layer] : 0;
+            float px = 0, py = 0;
+            buf.Clear();
+            foreach (var (x1, y1, x2, y2) in r.Layers[layer])
+            {
+                if (buf.Count > 0 && (x1 != px || y1 != py))
+                {
+                    d.Add(buf, layer);
+                    buf.Clear();
+                }
+                if (buf.Count == 0) { buf.Add(x1); buf.Add(y1); buf.Add(z); }
+                buf.Add(x2); buf.Add(y2); buf.Add(z);
+                px = x2; py = y2;
+            }
+            if (buf.Count > 0) d.Add(buf, layer);
+        }
+        d.Count = r.Segments;
+        double xy = Math.Max(d.SizeX, d.SizeY);
+        d.Is3D = d.SizeZ > 0.01 * Math.Max(xy, 1e-9);
+        return d;
+    }
+
+    private void ShowGcode(GcodeResult r, CadDrawing drawing, string name)
+    {
+        CadStage.Margin = new Thickness(12, 12, 12, 34);   // room for the layer slider
+        Cad.Show(drawing);
+        CadViews.Visibility = drawing.Is3D ? Visibility.Visible : Visibility.Collapsed;
+        CadHint.Text = drawing.Is3D ? "Drag to rotate · wheel to zoom · slider: layers" : "Drag to move · wheel to zoom · slider: layers";
+        ShowOnly(CadStage);
+        _ignoreLayer = true;
         LayerSlider.Minimum = 1;
-        LayerSlider.Maximum = r.Layers.Count;
+        LayerSlider.Maximum = Math.Max(1, r.Layers.Count);
         LayerSlider.IsEnabled = r.Layers.Count > 1;
         LayerSlider.Value = r.Layers.Count;
         LayerSlider.TickFrequency = 1;
+        _ignoreLayer = false;
+        LayerSlider.Visibility = Visibility.Visible;
         SetInfo($"{name}   {r.Layers.Count:N0} layers   {r.Segments:N0} moves   {r.MaxX - r.MinX:0.#} × {r.MaxY - r.MinY:0.#} mm   top Z {r.Heights[^1]:0.##}");
-        DrawGcode();
     }
 
-    private void LayerSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e) => DrawGcode();
-    private void GcodeCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => DrawGcode();
-
-    private void DrawGcode()
+    private bool _ignoreLayer;
+    private void LayerSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (_gc == null || _layers == null || GcodeCanvas.Visibility != Visibility.Visible) return;
-        double w = GcodeCanvas.ActualWidth, h = GcodeCanvas.ActualHeight - 30;
-        if (w < 20 || h < 20) return;
-        double gw = Math.Max(1e-6, _gc.MaxX - _gc.MinX), gh = Math.Max(1e-6, _gc.MaxY - _gc.MinY);
-        double scale = Math.Min(w / gw, h / gh) * 0.95;
-        double ox = (w - gw * scale) / 2, oy = (h - gh * scale) / 2;
-        int top = (int)LayerSlider.Value;
-
-        GcodeCanvas.Children.Clear();
-        var accent = (Brush)Application.Current.FindResource("AccentBrush");
-        var dim = (Brush)Application.Current.FindResource("LineBrush");
-
-        // lower layers faint, the chosen layer bright
-        void Add(int layer, Brush b, double thick)
-        {
-            var geo = new StreamGeometry();
-            using (var ctx = geo.Open())
-            {
-                foreach (var (x1, y1, x2, y2) in _layers![layer])
-                {
-                    ctx.BeginFigure(new Point(ox + (x1 - _gc.MinX) * scale, h - (oy + (y1 - _gc.MinY) * scale)), false, false);
-                    ctx.LineTo(new Point(ox + (x2 - _gc.MinX) * scale, h - (oy + (y2 - _gc.MinY) * scale)), true, false);
-                }
-            }
-            geo.Freeze();
-            GcodeCanvas.Children.Add(new System.Windows.Shapes.Path { Data = geo, Stroke = b, StrokeThickness = thick, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round });
-        }
-
-        int from = Math.Max(0, top - 1 - 40); // limit work for tall prints
-        for (int i = from; i < top - 1; i++) Add(i, dim, 1);
-        Add(top - 1, accent, 1.5);
+        if (!_ignoreLayer) Cad.VisibleLayers = (int)LayerSlider.Value;
     }
 
     // ───────────────────────── PDF ─────────────────────────
@@ -1101,6 +1102,11 @@ public partial class PreviewPane : UserControl
         ((QuaternionRotation3D)_rotate.Rotation).Quaternion = _q;
         Cam.Position = new Point3D(0, 0, DefaultZoom);
     }
+
+    private void CadIso_Click(object sender, RoutedEventArgs e) => Cad.SetView("iso");
+    private void CadTop_Click(object sender, RoutedEventArgs e) => Cad.SetView("top");
+    private void CadFront_Click(object sender, RoutedEventArgs e) => Cad.SetView("front");
+    private void CadRight_Click(object sender, RoutedEventArgs e) => Cad.SetView("right");
 
     private void ViewIso_Click(object sender, RoutedEventArgs e) => SetView("iso");
     private void ViewTop_Click(object sender, RoutedEventArgs e) => SetView("top");

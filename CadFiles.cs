@@ -23,7 +23,11 @@ internal sealed class CadDrawing
     public double SizeY => IsEmpty ? 0 : MaxY - MinY;
     public double SizeZ => IsEmpty ? 0 : MaxZ - MinZ;
 
-    public void Add(List<double> flat)
+    /// <summary>For G-code: the layer of each polyline in <see cref="Lines"/> (empty for other drawings).</summary>
+    public readonly List<int> LayerIdx = new();
+    public int LayerCount;
+
+    public void Add(List<double> flat, int layer = -1)
     {
         if (flat.Count < 6 || Full) return;
         for (int i = 0; i + 2 < flat.Count; i += 3)
@@ -40,6 +44,7 @@ internal sealed class CadDrawing
         }
         _points += flat.Count / 3;
         Lines.Add(flat.ToArray());
+        if (layer >= 0) { LayerIdx.Add(layer); if (layer + 1 > LayerCount) LayerCount = layer + 1; }
     }
 
     /// <summary>Splines (shared by the DXF and STEP readers): de Boor on homogeneous points. Null when the knots don't fit the points.</summary>
@@ -544,8 +549,6 @@ internal static class StepReader
 /// <summary>DXF and STEP files as pictures (thumbnail, preview) and as a few facts for the info panel.</summary>
 internal static class CadFiles
 {
-    public sealed record Rendered(BitmapSource Image, CadDrawing Drawing);
-
     private static readonly Brush Tile = Freeze(new SolidColorBrush(Color.FromRgb(0x1E, 0x1E, 0x22)));
     private static readonly Color LineColor = Color.FromRgb(0x8F, 0xC3, 0xF7);
     private static Brush Freeze(Brush b) { b.Freeze(); return b; }
@@ -578,18 +581,6 @@ internal static class CadFiles
     {
         var d = Load(path);
         return d == null ? null : Draw(d, px, px, Math.Max(1.0, px / 110.0), px * 0.09);
-    });
-
-    public static Rendered? Preview(string path, int maxSide) => OnSta<Rendered>(() =>
-    {
-        var d = Load(path);
-        if (d == null) return null;
-        var (w, h) = Project(d, out _);
-        double aspect = h > 0 ? w / h : 1;
-        int pw = aspect >= 1 ? maxSide : Math.Max(64, (int)(maxSide * aspect));
-        int ph = aspect >= 1 ? Math.Max(64, (int)(maxSide / aspect)) : maxSide;
-        var img = Draw(d, pw, ph, 1.6, maxSide * 0.04);
-        return img == null ? null : new Rendered(img, d);
     });
 
     // screen position of a point: straight from above for flat drawings, isometric (from front-right above, Z up) for 3D

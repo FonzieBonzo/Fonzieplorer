@@ -512,7 +512,9 @@ public partial class ExplorerView : UserControl
         StatusText.Text = "Searching…";
         List.ItemsSource = null;
         EmptyText.Visibility = Visibility.Collapsed;
-
+        Mouse.OverrideCursor = Cursors.Wait;     // hourglass for the whole window while searching
+        try
+        {
         List<FileItem> results;
         try
         {
@@ -546,6 +548,11 @@ public partial class ExplorerView : UserControl
         catch (OperationCanceledException) { return; }
         if (tok.IsCancellationRequested || id != _loadId) return;
         await ShowItemsAsync(results, results.Count >= 5000 ? "Showing the first 5,000 results" : "", false, id);
+        }
+        finally
+        {
+            if (_searchCts == cts) Mouse.OverrideCursor = null;
+        }
     }
 
     // ───────────────────────── View modes / thumbnails ─────────────────────────
