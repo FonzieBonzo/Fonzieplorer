@@ -12,6 +12,7 @@ namespace Fonzieplorer;
 internal sealed class AboutWindow : Window
 {
     private const string Site = "https://easyfactuur.com/fonzieplorer/";
+    private const string Repo = "https://github.com/FonzieBonzo/Fonzieplorer";
     private const string Mail = "Rene@EasyFactuur.com";
 
     private static Brush Res(string key) => (Brush)Application.Current.FindResource(key);
@@ -47,6 +48,7 @@ internal sealed class AboutWindow : Window
         panel.Children.Add(head);
         panel.Children.Add(Line("Price", "Free. No ads, no account."));
         panel.Children.Add(LinkLine("Website", Site, Site));
+        panel.Children.Add(LinkLine("Source", "github.com/FonzieBonzo/Fonzieplorer", Repo));
         panel.Children.Add(LinkLine("Contact", Mail, "mailto:" + Mail));
 
         var ok = new Button { Content = "OK", IsDefault = true, IsCancel = true, Style = (Style)FindResource("DialogButton"), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 20, 0, 0), MinWidth = 80 };

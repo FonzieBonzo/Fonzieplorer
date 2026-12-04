@@ -4,6 +4,8 @@ A free file explorer for Windows 10/11 with a dark theme, tabs and a built-in pr
 
 **Download the installer: https://easyfactuur.com/fonzieplorer**
 
+![Fonzieplorer](screenshot.png)
+
 ## Features
 
 - Tabs, dual pane, breadcrumb address bar, search, undo/redo
@@ -31,4 +33,5 @@ Contact: Rene@EasyFactuur.com
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
 
