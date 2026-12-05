@@ -58,6 +58,7 @@ public partial class PreviewPane : UserControl
     public PreviewPane()
     {
         InitializeComponent();
+        Img.RenderTransform = new TransformGroup { Children = { _iScale, _iMove } };
         Clear();
     }
 
@@ -86,6 +87,7 @@ public partial class PreviewPane : UserControl
     public async Task ShowAsync(string path)
     {
         int id = ++_id;
+        ResetImgView();
         string ext = Path.GetExtension(path);
         string name = Path.GetFileName(path);
         PdfNav.Visibility = Visibility.Collapsed;
@@ -406,22 +408,32 @@ public partial class PreviewPane : UserControl
 
     // ───────────────────────── PDF ─────────────────────────
 
-    private async Task RenderPdfPageAsync(int id)
+    private uint _pdfTier = 1;      // render resolution of the shown page: 1000 px wide x tier
+
+    private static async Task<BitmapImage> RenderPdfBitmapAsync(PdfPage page, int destinationWidth)
     {
-        if (_pdf == null) return;
-        using var page = _pdf.GetPage(_pdfPage);
         using var stream = new InMemoryRandomAccessStream();
-        await page.RenderToStreamAsync(stream, new PdfPageRenderOptions { DestinationWidth = 1000 });
+        await page.RenderToStreamAsync(stream, new PdfPageRenderOptions { DestinationWidth = (uint)destinationWidth });
         var bmp = new BitmapImage();
         bmp.BeginInit();
         bmp.CacheOption = BitmapCacheOption.OnLoad;
         bmp.StreamSource = stream.AsStream();
         bmp.EndInit();
         bmp.Freeze();
+        return bmp;
+    }
+
+    private async Task RenderPdfPageAsync(int id)
+    {
+        if (_pdf == null) return;
+        using var page = _pdf.GetPage(_pdfPage);
+        _pdfTier = (uint)Math.Clamp((int)Math.Ceiling(_iz), 1, 3);
+        var bmp = await RenderPdfBitmapAsync(page, (int)(1000 * _pdfTier));
         if (id != _id) return;
         ShowOnly(Img);
         Img.Source = bmp;
-        PdfNav.Visibility = _pdf.PageCount > 1 ? Visibility.Visible : Visibility.Collapsed;
+        PdfNav.Visibility = Visibility.Visible;
+        PdfPager.Visibility = _pdf.PageCount > 1 ? Visibility.Visible : Visibility.Collapsed;
         PdfPageText.Text = $"{_pdfPage + 1} / {_pdf.PageCount}";
         SetInfo(_pdfName);
     }
@@ -438,6 +450,145 @@ public partial class PreviewPane : UserControl
         if (_pdf == null || _pdfPage + 1 >= _pdf.PageCount) return;
         _pdfPage++;
         try { await RenderPdfPageAsync(_id); } catch { }
+    }
+
+    private async Task GoToPdfPageAsync(uint page)
+    {
+        if (_pdf == null || page >= _pdf.PageCount || page == _pdfPage) return;
+        _pdfPage = page;
+        try { await RenderPdfPageAsync(_id); } catch { }
+    }
+
+    /// <summary>Print the PDF (all pages, the current page or a range): the pages are drawn at about 250 dpi into a document for the print dialog.</summary>
+    private async void PdfPrint_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pdf == null) return;
+        var pdf = _pdf;
+        int count = (int)pdf.PageCount;
+        var dlg = new PrintDialog { UserPageRangeEnabled = count > 1, CurrentPageEnabled = count > 1, MinPage = 1, MaxPage = (uint)count, PageRange = new PageRange(1, count) };
+        try
+        {
+            using var first = pdf.GetPage(0);
+            if (first.Size.Width > first.Size.Height) dlg.PrintTicket.PageOrientation = System.Printing.PageOrientation.Landscape;
+        }
+        catch { /* the printer's own default */ }
+        if (dlg.ShowDialog() != true) return;
+
+        int from = 1, to = count;
+        if (dlg.PageRangeSelection == PageRangeSelection.UserPages) { from = Math.Clamp(dlg.PageRange.PageFrom, 1, count); to = Math.Clamp(dlg.PageRange.PageTo, from, count); }
+        else if (dlg.PageRangeSelection == PageRangeSelection.CurrentPage) from = to = (int)_pdfPage + 1;
+
+        var oldCursor = Mouse.OverrideCursor;
+        Mouse.OverrideCursor = Cursors.Wait;
+        try
+        {
+            var doc = new System.Windows.Documents.FixedDocument();
+            double w = dlg.PrintableAreaWidth, h = dlg.PrintableAreaHeight;
+            for (int p = from; p <= to; p++)
+            {
+                using var page = pdf.GetPage((uint)(p - 1));
+                double ar = page.Size.Width / Math.Max(1, page.Size.Height);
+                int px = ar >= 1 ? 2400 : (int)(2400 * ar);
+                var bmp = await RenderPdfBitmapAsync(page, Math.Max(200, px));
+                var fp = new System.Windows.Documents.FixedPage { Width = w, Height = h, Background = Brushes.White };
+                fp.Children.Add(new Image { Source = bmp, Stretch = Stretch.Uniform, Width = w, Height = h });
+                var pc = new System.Windows.Documents.PageContent();
+                ((System.Windows.Markup.IAddChild)pc).AddChild(fp);
+                doc.Pages.Add(pc);
+            }
+            dlg.PrintDocument(doc.DocumentPaginator, string.IsNullOrEmpty(_pdfName) ? "PDF" : _pdfName);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(Window.GetWindow(this), "Couldn't print this PDF.\n\n" + ex.Message, "Fonzieplorer", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally { Mouse.OverrideCursor = oldCursor; }
+    }
+
+    // ───────────────────────── Zoom and move a picture (images, SVG, PDF) ─────────────────────────
+
+    private readonly ScaleTransform _iScale = new(1, 1);
+    private readonly TranslateTransform _iMove = new();
+    private double _iz = 1;
+    private Point _iLast;
+    private bool _iDrag;
+    private DispatcherTimer? _iTimer;
+
+    private void ResetImgView()
+    {
+        _iz = 1;
+        _iScale.ScaleX = _iScale.ScaleY = 1;
+        _iMove.X = _iMove.Y = 0;
+    }
+
+    private void ImgHost_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (Img.Visibility != Visibility.Visible) return;
+        double f = e.Delta > 0 ? 1.2 : 1 / 1.2;
+        double z = Math.Clamp(_iz * f, 1, 16);
+        f = z / _iz;
+        var p = e.GetPosition(ImgHost);
+        _iMove.X = p.X - (p.X - _iMove.X) * f;
+        _iMove.Y = p.Y - (p.Y - _iMove.Y) * f;
+        _iz = z;
+        _iScale.ScaleX = _iScale.ScaleY = z;
+        if (z <= 1.0001) { _iMove.X = _iMove.Y = 0; }
+        e.Handled = true;
+
+        // a PDF page is drawn sharper again when you have zoomed in (a short moment after the last wheel click)
+        if (_pdf != null)
+        {
+            _iTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+            _iTimer.Tick -= PdfSharpen;
+            _iTimer.Tick += PdfSharpen;
+            _iTimer.Stop(); _iTimer.Start();
+        }
+    }
+
+    private async void PdfSharpen(object? sender, EventArgs e)
+    {
+        _iTimer?.Stop();
+        if (_pdf == null || Img.Visibility != Visibility.Visible) return;
+        if ((uint)Math.Clamp((int)Math.Ceiling(_iz), 1, 3) == _pdfTier) return;
+        try { await RenderPdfPageAsync(_id); } catch { }
+    }
+
+    private void ImgHost_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (Img.Visibility != Visibility.Visible) return;
+        ImgHost.Focus();
+        if (e.ClickCount == 2) { ResetImgView(); if (_pdf != null) PdfSharpen(null, EventArgs.Empty); return; }
+        if (_iz <= 1.0001) return;
+        _iDrag = true;
+        _iLast = e.GetPosition(ImgHost);
+        ImgHost.CaptureMouse();
+    }
+
+    private void ImgHost_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        _iDrag = false;
+        ImgHost.ReleaseMouseCapture();
+    }
+
+    private void ImgHost_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_iDrag) return;
+        var p = e.GetPosition(ImgHost);
+        _iMove.X += p.X - _iLast.X;
+        _iMove.Y += p.Y - _iLast.Y;
+        _iLast = p;
+    }
+
+    private async void ImgHost_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (_pdf == null || Img.Visibility != Visibility.Visible) return;
+        switch (e.Key)
+        {
+            case Key.PageUp or Key.Left when _pdfPage > 0: e.Handled = true; await GoToPdfPageAsync(_pdfPage - 1); break;
+            case Key.PageDown or Key.Right or Key.Space when _pdfPage + 1 < _pdf.PageCount: e.Handled = true; await GoToPdfPageAsync(_pdfPage + 1); break;
+            case Key.Home: e.Handled = true; await GoToPdfPageAsync(0); break;
+            case Key.End: e.Handled = true; await GoToPdfPageAsync(_pdf.PageCount - 1); break;
+        }
     }
 
     // ───────────────────────── Fill the window ─────────────────────────

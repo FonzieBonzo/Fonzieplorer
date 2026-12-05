@@ -8,8 +8,11 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Image x:Name="Img" Stretch="Uniform" Margin="12" Visibility="Collapsed"
-               RenderOptions.BitmapScalingMode="HighQuality"/>
+        <Grid x:Name="ImgHost" Margin="12" ClipToBounds="True" Background="Transparent" Focusable="True" FocusVisualStyle="{x:Null}"
+              MouseWheel="ImgHost_MouseWheel" MouseLeftButtonDown="ImgHost_MouseDown" MouseLeftButtonUp="ImgHost_MouseUp"
+              MouseMove="ImgHost_MouseMove" KeyDown="ImgHost_KeyDown">
+            <Image x:Name="Img" Stretch="Uniform" Visibility="Collapsed" RenderOptions.BitmapScalingMode="HighQuality"/>
+        </Grid>
 
         <TextBox x:Name="Txt" Visibility="Collapsed" IsReadOnly="True" BorderThickness="0" Background="{DynamicResource BgBrush}"
                  Foreground="{DynamicResource TextBrush}" FontFamily="Consolas" FontSize="12" Padding="10,8"
@@ -115,9 +118,12 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock x:Name="Info" Foreground="{DynamicResource SubTextBrush}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                 <StackPanel x:Name="PdfNav" Grid.Column="1" Orientation="Horizontal" Visibility="Collapsed">
-                    <Button Content="&#xE76B;" FontFamily="{StaticResource IconFont}" Style="{StaticResource CrumbButton}" Click="PdfPrev_Click" Padding="0" Width="28"/>
-                    <TextBlock x:Name="PdfPageText" VerticalAlignment="Center" Margin="4,0" Foreground="{DynamicResource SubTextBrush}"/>
-                    <Button Content="&#xE76C;" FontFamily="{StaticResource IconFont}" Style="{StaticResource CrumbButton}" Click="PdfNext_Click" Padding="0" Width="28"/>
+                    <StackPanel x:Name="PdfPager" Orientation="Horizontal">
+                        <Button Content="&#xE76B;" FontFamily="{StaticResource IconFont}" Style="{StaticResource CrumbButton}" Click="PdfPrev_Click" Padding="0" Width="28" ToolTip="Previous page (Page Up)"/>
+                        <TextBlock x:Name="PdfPageText" VerticalAlignment="Center" Margin="4,0" Foreground="{DynamicResource SubTextBrush}"/>
+                        <Button Content="&#xE76C;" FontFamily="{StaticResource IconFont}" Style="{StaticResource CrumbButton}" Click="PdfNext_Click" Padding="0" Width="28" ToolTip="Next page (Page Down)"/>
+                    </StackPanel>
+                    <Button Content="&#xE749;" FontFamily="{StaticResource IconFont}" Style="{StaticResource CrumbButton}" Click="PdfPrint_Click" Padding="0" Width="28" Margin="6,0,0,0" ToolTip="Print…"/>
                 </StackPanel>
             </Grid>
         </Border>
