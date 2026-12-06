@@ -44,6 +44,15 @@ internal static class CrashReporter
         catch { }
     }
 
+    /// <summary>Kind of a file for the notes: only its extension, never the name.</summary>
+    public static string Kind(string? path)
+    {
+        if (string.IsNullOrEmpty(path)) return "?";
+        if (path.StartsWith("sftp:", StringComparison.OrdinalIgnoreCase) || path.StartsWith("ftp:", StringComparison.OrdinalIgnoreCase)) path = path.TrimEnd('/');
+        string e = Path.GetExtension(path);
+        return e.Length > 0 && e.Length <= 10 ? e.ToLowerInvariant() : "no extension";
+    }
+
     private static void WriteMarker()
     {
         if (_marker == null || _header == null) return;

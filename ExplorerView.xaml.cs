@@ -185,6 +185,7 @@ public partial class ExplorerView : UserControl
 
     public async Task NavigateAsync(string? input, bool push = true, bool trusted = false)
     {
+        CrashReporter.Note("Navigate to " + (input != null && (input.StartsWith("sftp:", StringComparison.OrdinalIgnoreCase) || input.StartsWith("ftp:", StringComparison.OrdinalIgnoreCase)) ? "an FTP/SFTP location" : "a folder"));
         Cursor = Cursors.AppStarting;
         try { await NavigateCoreAsync(input, push, trusted); }
         finally { Cursor = null; }
@@ -564,6 +565,7 @@ public partial class ExplorerView : UserControl
 
     public void SetViewMode(int mode)
     {
+        CrashReporter.Note("Switch view mode to " + mode);
         _viewMode = mode;
         int count = (List.ItemsSource as System.Collections.ICollection)?.Count ?? 0;
         ApplyEffectiveMode(count);
@@ -854,6 +856,7 @@ public partial class ExplorerView : UserControl
 
     public void OpenSelected()
     {
+        CrashReporter.Note("Open selected item(s): " + List.SelectedItems.Count + (List.SelectedItem is FileItem fi0 ? " (" + (fi0.IsDirectory ? "folder" : CrashReporter.Kind(fi0.FullPath)) + ")" : ""));
         if (List.SelectedItems.Count == 0) return;
         if (List.SelectedItems.Count == 1)
         {
@@ -899,6 +902,7 @@ public partial class ExplorerView : UserControl
 
     public void Paste(string? intoFolder = null)
     {
+        CrashReporter.Note("Paste");
         string dest = intoFolder ?? CurrentPath;
         if (dest == "") return;
         if (TryPasteRemoteClip(dest)) return;
@@ -937,6 +941,7 @@ public partial class ExplorerView : UserControl
 
     public void DeleteSelected(bool permanent = false)
     {
+        CrashReporter.Note(permanent ? "Delete permanently" : "Delete (recycle bin)");
         if (IsRemoteView) { _ = RemoteDeleteSelectedAsync(); return; }
         var p = SelectedPaths();
         if (p.Count == 0 || List.SelectedItems.Cast<FileItem>().Any(i => i.IsDrive)) return;
@@ -989,6 +994,7 @@ public partial class ExplorerView : UserControl
 
     public void BeginRename()
     {
+        CrashReporter.Note("Rename");
         if (List.SelectedItems.Count != 1) return;
         var it = (FileItem)List.SelectedItem;
         if (it.IsDrive) return;

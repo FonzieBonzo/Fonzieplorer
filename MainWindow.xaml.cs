@@ -413,6 +413,7 @@ public partial class MainWindow : Window
 
     private void NewTab(string path)
     {
+        CrashReporter.Note("New tab");
         var view = new ExplorerView();
         var info = new TabInfo { View = view, Title = "Loading…" };
         view.Navigated += v =>
@@ -436,6 +437,7 @@ public partial class MainWindow : Window
 
     private void CloseTab(TabInfo info)
     {
+        CrashReporter.Note("Close tab");
         int idx = _tabs.IndexOf(info);
         if (idx < 0) return;
         _tabs.Remove(info);
@@ -749,7 +751,6 @@ public partial class MainWindow : Window
         }
         items.Add(("Info", () => new AboutWindow { Owner = this }.ShowDialog()));
         items.Add(("Check for updates…", () => _ = CheckForUpdateNowAsync()));
-        items.Add(("Test crash report…", () => CrashReporter.TestReport()));
         items.Add(("Settings…", () => { new SettingsWindow { Owner = this }.ShowDialog(); }));
         ShowMenu((Button)sender, items.ToArray());
     }
@@ -1003,6 +1004,7 @@ public partial class MainWindow : Window
 
     private void SetViewMode(int mode)
     {
+        CrashReporter.Note("Switch view mode to " + mode + " (toolbar)");
         Settings.SetViewMode(mode);
         foreach (var t in _tabs) t.View.SetViewMode(mode);
     }

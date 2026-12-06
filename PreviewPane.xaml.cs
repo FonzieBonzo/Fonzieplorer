@@ -86,6 +86,7 @@ public partial class PreviewPane : UserControl
 
     public async Task ShowAsync(string path)
     {
+        CrashReporter.Note("Preview of " + CrashReporter.Kind(path));
         int id = ++_id;
         ResetImgView();
         string ext = Path.GetExtension(path);
