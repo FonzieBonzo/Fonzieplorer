@@ -749,6 +749,7 @@ public partial class MainWindow : Window
         }
         items.Add(("Info", () => new AboutWindow { Owner = this }.ShowDialog()));
         items.Add(("Check for updates…", () => _ = CheckForUpdateNowAsync()));
+        items.Add(("Test crash report…", () => CrashReporter.TestReport()));
         items.Add(("Settings…", () => { new SettingsWindow { Owner = this }.ShowDialog(); }));
         ShowMenu((Button)sender, items.ToArray());
     }

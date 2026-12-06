@@ -8,6 +8,7 @@ public partial class App : Application
     {
         RemoteManager.DisconnectAll();
         RemoteManager.CleanTemp();
+        CrashReporter.CleanExit();
         base.OnExit(e);
     }
 
@@ -32,8 +33,16 @@ public partial class App : Application
         if (!ownWindow)
             SingleInstance.StartServer(path => Dispatcher.Invoke(() => (MainWindow as MainWindow)?.OpenPathFromOutside(path)));
 
+        CrashReporter.Start(this);
         AppSettings.ShowHidden = Settings.Current.ShowHiddenDefault;
         ThemeManager.Apply(Settings.DarkMode);
         base.OnStartup(e);
+        CrashReporter.CheckPreviousSession();
+
+        // for testing the crash report window (not mentioned anywhere in the program)
+        if (e.Args.Contains("--crash-test"))
+            Dispatcher.BeginInvoke((Action)(() => throw new InvalidOperationException("Test error (--crash-test)")), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        if (e.Args.Contains("--crash-test-native"))
+            Dispatcher.BeginInvoke((Action)(() => { CrashReporter.Note("Uncatchable crash test"); Environment.FailFast("Fonzieplorer crash test (--crash-test-native)"); }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 }

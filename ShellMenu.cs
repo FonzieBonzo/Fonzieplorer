@@ -87,6 +87,8 @@ internal static class ShellMenu
     public static bool ShowItems(IntPtr hwnd, IReadOnlyList<string> paths, int x, int y,
         IReadOnlyList<(int Id, string Text)> extras, Func<int, string, bool> handler)
     {
+        string kind = paths.Count > 0 && Directory.Exists(paths[0]) ? "folder" : Path.GetExtension(paths.Count > 0 ? paths[0] : "");
+        CrashReporter.Note($"Right-click menu on {paths.Count} item(s) ({kind})");
         using var h = Holder.ForItems(hwnd, paths);
         if (h?.Menu == null) return false;
         uint flags = CMF_NORMAL | CMF_EXPLORE | CMF_CANRENAME | CMF_ITEMMENU;
@@ -96,6 +98,7 @@ internal static class ShellMenu
 
     public static bool ShowBackground(IntPtr hwnd, string folder, int x, int y, Func<int, string, bool> handler)
     {
+        CrashReporter.Note("Right-click menu on empty space of a folder");
         using var h = Holder.ForBackground(hwnd, folder);
         if (h?.Menu == null) return false;
         uint flags = CMF_NORMAL | CMF_EXPLORE;
@@ -159,6 +162,7 @@ internal static class ShellMenu
         HwndSourceHook hook = Hook;
         try
         {
+            CrashReporter.Note("  menu: building (QueryContextMenu, shell extensions load here)");
             if (cm.QueryContextMenu(menu, 0, 1, 0x7FFF, flags) < 0) return false;
 
             int pos = 0;
@@ -169,13 +173,15 @@ internal static class ShellMenu
 
             src?.AddHook(hook);
             Native.SetForegroundWindow(hwnd);
+            CrashReporter.Note("  menu: shown");
             uint cmd = Native.TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, x, y, hwnd, IntPtr.Zero);
             Native.PostMessageW(hwnd, 0, IntPtr.Zero, IntPtr.Zero);
-            if (cmd == 0) return false;
+            if (cmd == 0) { CrashReporter.Note("  menu: closed without a choice"); return false; }
 
-            if (cmd >= CustomBase) { handler((int)cmd, ""); return true; }
+            if (cmd >= CustomBase) { CrashReporter.Note("  menu: own command " + cmd); handler((int)cmd, ""); return true; }
 
             string verb = GetVerb(cm, cmd - 1);
+            CrashReporter.Note($"  menu: chosen '{verb}' (id {cmd - 1})");
             if (handler(0, verb)) return true;
             Invoke(cm, hwnd, (IntPtr)(cmd - 1), (IntPtr)(cmd - 1), x, y);
             return true;

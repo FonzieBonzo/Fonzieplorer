@@ -46,7 +46,7 @@ internal static class Updater
 
     public sealed record Offer(string Stamp, string Sha256);
 
-    private static string BaseUrl
+    internal static string BaseUrl
     {
         get
         {
