@@ -96,14 +96,15 @@ internal static class ShellMenu
         return Run(hwnd, h.Menu, flags, x, y, extras, handler);
     }
 
-    public static bool ShowBackground(IntPtr hwnd, string folder, int x, int y, Func<int, string, bool> handler)
+    public static bool ShowBackground(IntPtr hwnd, string folder, int x, int y, Func<int, string, bool> handler,
+        IReadOnlyList<(int Id, string Text)>? extras = null)
     {
         CrashReporter.Note("Right-click menu on empty space of a folder");
         using var h = Holder.ForBackground(hwnd, folder);
         if (h?.Menu == null) return false;
         uint flags = CMF_NORMAL | CMF_EXPLORE;
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) flags |= CMF_EXTENDEDVERBS;
-        return Run(hwnd, h.Menu, flags, x, y, Array.Empty<(int, string)>(), handler);
+        return Run(hwnd, h.Menu, flags, x, y, extras ?? Array.Empty<(int, string)>(), handler);
     }
 
     public static void InvokeVerbOnItems(IntPtr hwnd, IReadOnlyList<string> paths, string verb)

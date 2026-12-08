@@ -1392,11 +1392,15 @@ public partial class ExplorerView : UserControl
         else if (CurrentPath != "")
         {
             if (!_searchMode) before = _items.Select(i => i.FullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            used = ShellMenu.ShowBackground(hwnd, CurrentPath, pt.X, pt.Y, (_, verb) =>
+            // The shell's own menu for an empty spot has no Paste (that item comes from Explorer's view), so add it when files are on the clipboard
+            const int PasteId = ShellMenu.CustomBase + 2;
+            var bgExtras = new List<(int, string)>();
+            if (RemoteClipAvailable || FileOps.GetClipboard() != null) bgExtras.Add((PasteId, "Paste"));
+            used = ShellMenu.ShowBackground(hwnd, CurrentPath, pt.X, pt.Y, (custom, verb) =>
             {
-                if (verb == "paste") { pasted = true; Dispatcher.InvokeAsync(() => Paste()); return true; }
+                if (custom == PasteId || verb == "paste") { pasted = true; Dispatcher.InvokeAsync(() => Paste()); return true; }
                 return false;
-            });
+            }, bgExtras);
         }
         if (renameRequested)
         {
