@@ -51,21 +51,17 @@
                     CornerRadius="8" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource PopupBorderBrush}" BorderThickness="1">
                 <StackPanel>
                     <TextBlock Text="Reduce triangles" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                    <TextBlock x:Name="ReduceResult" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                     <Grid Margin="0,8,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <TextBlock x:Name="ReduceTargetText" Foreground="{DynamicResource TextBrush}" Width="190" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="ReduceTargetText" Foreground="{DynamicResource SubTextBrush}" Width="130" VerticalAlignment="Center"/>
                         <Slider x:Name="ReduceTarget" Grid.Column="1" Minimum="5" Maximum="100" Value="50" TickFrequency="1" IsSnapToTickEnabled="True"
                                 ValueChanged="ReduceSlider_Changed" VerticalAlignment="Center"/>
                     </Grid>
-                    <Grid Margin="0,4,0,0">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <TextBlock x:Name="ReduceTolText" Foreground="{DynamicResource TextBrush}" Width="190" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                        <Slider x:Name="ReduceTol" Grid.Column="1" Minimum="0" Maximum="7" Value="3" TickFrequency="1" IsSnapToTickEnabled="True"
-                                ValueChanged="ReduceSlider_Changed" VerticalAlignment="Center"/>
-                    </Grid>
-                    <TextBlock x:Name="ReduceResult" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource SubTextBrush}"/>
                     <TextBlock x:Name="ReduceNote" Margin="0,4,0,0" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource SubTextBrush}"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+                        <Button x:Name="ReduceAuto" Content="Auto (best)" Style="{StaticResource DialogButton}" Padding="12,0" Margin="0,0,8,0" Click="ReduceAuto_Click"
+                                ToolTip="Calculates the strongest reduction that keeps the shape the same (deviation at most 0.05 % of the model size)"/>
                         <Button x:Name="ReduceSave" Content="Save reduced copy" Style="{StaticResource DialogButton}" Padding="12,0" Margin="0,0,8,0" Click="ReduceSave_Click" IsEnabled="False"/>
                         <Button Content="Close" Style="{StaticResource DialogButton}" Click="ReduceClose_Click"/>
                     </StackPanel>

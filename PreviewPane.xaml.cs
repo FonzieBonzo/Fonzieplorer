@@ -608,9 +608,6 @@ public partial class PreviewPane : UserControl
 
     // ───────────────────────── Reduce triangles (STL / OBJ) ─────────────────────────
 
-    // maximum deviation as a percentage of the size of the model; the first step means "lossless only"
-    private static readonly double[] TolPercent = { 0, 0.005, 0.01, 0.02, 0.05, 0.1, 0.25, 0.5 };
-
     private string? _modelPath;
     private string _modelExt = "";
     private List<Point3D>? _soup;
@@ -676,20 +673,22 @@ public partial class PreviewPane : UserControl
         if (_origMesh != null) ShowModel(_origMesh, _origBounds, keepView: true); // back to the original
     }
 
-    private void UpdateReduceTexts()
+    private bool _ignoreReduceSlider;
+
+    private void UpdateReduceTexts() => ReduceTargetText.Text = $"Keep {ReduceTarget.Value:0} %";
+
+    /// <summary>"Auto": the strongest reduction whose deviation stays within AutoTolPercent of the model size.</summary>
+    private void ReduceAuto_Click(object sender, RoutedEventArgs e)
     {
-        ReduceTargetText.Text = $"Keep {ReduceTarget.Value:0} % of the triangles";
-        int i = Math.Clamp((int)ReduceTol.Value, 0, TolPercent.Length - 1);
-        double diag = Math.Sqrt(_origBounds.SizeX * _origBounds.SizeX + _origBounds.SizeY * _origBounds.SizeY + _origBounds.SizeZ * _origBounds.SizeZ);
-        ReduceTolText.Text = i == 0
-            ? "Lossless: only triangles that change nothing"
-            : $"Max deviation {TolPercent[i]:0.###} % of the size ({diag * TolPercent[i] / 100:0.####} mm)";
+        _redTimer?.Stop();
+        _ = RunReduceAsync(auto: true);
     }
 
     private void ReduceSlider_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (ReducePanel == null || ReducePanel.Visibility != Visibility.Visible) return;
         UpdateReduceTexts();
+        if (_ignoreReduceSlider) return;
         _redTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
         _redTimer.Tick -= RedTimer_Tick;
         _redTimer.Tick += RedTimer_Tick;
@@ -703,7 +702,12 @@ public partial class PreviewPane : UserControl
         _ = RunReduceAsync();
     }
 
-    private async Task RunReduceAsync()
+    // Auto: the largest reduction that changes the shape by at most this much (percentage of the model size; invisible in a print)
+    private const double AutoTolPercent = 0.05;
+    // Slider: the target is reached unless that would deviate more than this
+    private const double SliderTolPercent = 0.25;
+
+    private async Task RunReduceAsync(bool auto = false)
     {
         if (_soup == null) return;
         _redCts?.Cancel();
@@ -712,7 +716,6 @@ public partial class PreviewPane : UserControl
         int id = _id;
         var soup = _soup;
         double pct = ReduceTarget.Value;
-        double tolPct = TolPercent[Math.Clamp((int)ReduceTol.Value, 0, TolPercent.Length - 1)];
         ReduceResult.Text = "Calculating…";
         ReduceSave.IsEnabled = false;
         try
@@ -720,8 +723,8 @@ public partial class PreviewPane : UserControl
             var (res, built) = await Task.Run(() =>
             {
                 var prep = _prep ??= MeshReducer.Prepare(soup, tok);
-                int target = Math.Max(4, (int)(prep.TriangleCount * pct / 100.0));
-                double tol = tolPct <= 0 ? prep.Diagonal * 1e-7 : prep.Diagonal * tolPct / 100.0;
+                int target = auto ? 4 : Math.Max(4, (int)(prep.TriangleCount * pct / 100.0));
+                double tol = prep.Diagonal * (auto ? AutoTolPercent : SliderTolPercent) / 100.0;
                 var r = MeshReducer.Reduce(prep, target, tol, tok);
                 return (r, BuildMesh(MeshReducer.ToSoup(r)));
             }, tok);
@@ -729,14 +732,22 @@ public partial class PreviewPane : UserControl
 
             _reduced = res;
             ShowModel(built.Item1, built.Item2, keepView: true);
+            if (auto)
+            {
+                // show the outcome on the slider, without starting a second calculation
+                _ignoreReduceSlider = true;
+                try { ReduceTarget.Value = Math.Clamp(Math.Round(100.0 * res.TriangleCount / _origTris), ReduceTarget.Minimum, ReduceTarget.Maximum); }
+                finally { _ignoreReduceSlider = false; }
+            }
             if (res.TriangleCount >= _origTris)
             {
-                ReduceResult.Text = "No reduction possible with this setting. Allow a larger deviation or a lower percentage.";
+                ReduceResult.Text = auto
+                    ? $"Original: {_origTris:N0} triangles. This model can't be reduced without changing its shape."
+                    : "No reduction possible. Try a lower percentage.";
                 return;
             }
-            double diag = Math.Sqrt(_origBounds.SizeX * _origBounds.SizeX + _origBounds.SizeY * _origBounds.SizeY + _origBounds.SizeZ * _origBounds.SizeZ);
-            ReduceResult.Text = $"{_origTris:N0} → {res.TriangleCount:N0} triangles ({100.0 * (_origTris - res.TriangleCount) / _origTris:0.#} % fewer) · " +
-                                (res.MaxDeviation < diag * 1e-6 ? "no deviation" : $"deviation up to about {res.MaxDeviation:0.####} mm");
+            ReduceResult.Text = $"Original: {_origTris:N0} triangles  →  New: {res.TriangleCount:N0} triangles ({100.0 * (_origTris - res.TriangleCount) / _origTris:0.#} % fewer)" +
+                                (auto ? "  ·  Auto: the shape stays the same" : "");
             ReduceSave.IsEnabled = true;
         }
         catch (OperationCanceledException) { }
